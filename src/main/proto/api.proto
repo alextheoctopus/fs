@@ -9,7 +9,9 @@ message DoubleColumn {repeated double values = 1;}
 message BoolColumn   {repeated bool   values = 1;}
 message BytesColumn  {repeated bytes  values = 1;}
 
-message FeatureType {
+
+
+message FeatureColumn{
   oneof values {
     StringColumn string_values = 1;
     IntColumn    int_values = 2;
@@ -19,10 +21,6 @@ message FeatureType {
     BoolColumn   bool_values = 6;
     BytesColumn  bytes_values = 7;
   }
-}
-
-message FeatureColumn{
-  repeated FeatureType values = 1;
 }
 
 message PutRequest {
