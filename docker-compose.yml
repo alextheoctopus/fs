@@ -1,0 +1,21 @@
+services:
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    networks:
+      - feature-store
+
+  feature-store:
+    build: .
+    ports:
+      - "9090:9090"
+    environment:
+      VALKEY_SERVICE: valkey
+      VALKEY_NODE_COUNT: ${VALKEY_NODE_COUNT:-3}
+      VALKEY_NODE_PREFIX: "fs-valkey-"
+    depends_on:
+      - valkey
+    networks:
+      - feature-store
+
+networks:
+  feature-store:

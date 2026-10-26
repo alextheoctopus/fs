@@ -12,6 +12,7 @@ class RedisStorage(
     fun getPayloads(keys: List<String>): List<RedisPayload?> {
         if (keys.isEmpty()) return emptyList()
 
+
         Jedis(host, port).use { jedis ->
             val binaryKeys: Array<ByteArray> = keys
                 .map { it.toByteArray() }
@@ -23,6 +24,15 @@ class RedisStorage(
                 if (bytes == null) null else RedisPayload.parseFrom(bytes)
             }
         }
+    }
+
+    fun getPayloadsD(keys: List<String>): List<RedisPayload?>{// функция распределенная - на конце Distributed
+
+        //определить количество и значения портов
+        //в функцию роутера мы передаем найденные порты и ключи
+        //роутер возвращает легковесную структуру, которая будет отражать связь между ключами и нодами
+        // по каждому массиву ключей открываем соединение и получаем данные
+        return listOf()
     }
 
     fun save(record: EntityRecordRedis) {

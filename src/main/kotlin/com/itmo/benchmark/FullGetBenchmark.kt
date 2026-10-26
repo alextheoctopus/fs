@@ -110,14 +110,10 @@ object FullGetBenchmark {
             }
 
             columns["f$featureIndex"] = FeatureColumn.newBuilder()
-                .addValues(
-                    Api.FeatureType.newBuilder()
                         .setIntValues(
                             IntColumn.newBuilder()
                                 .addAllValues(values)
                                 .build()
-                        )
-                        .build()
                 )
                 .build()
         }
