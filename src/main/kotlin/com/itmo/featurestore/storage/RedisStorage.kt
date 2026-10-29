@@ -1,5 +1,6 @@
 package com.itmo.featurestore.storage
 
+import com.itmo.featurestore.storage.cluster.NodeConfig
 import com.proto.api.Api.EntityRecordRedis
 import com.proto.api.Api.RedisPayload
 import redis.clients.jedis.Jedis
@@ -29,7 +30,10 @@ class RedisStorage(
     fun getPayloadsD(keys: List<String>): List<RedisPayload?>{// функция распределенная - на конце Distributed
 
         //определить количество и значения портов
+        val nodes= NodeConfig.getNodes()
+
         //в функцию роутера мы передаем найденные порты и ключи
+
         //роутер возвращает легковесную структуру, которая будет отражать связь между ключами и нодами
         // по каждому массиву ключей открываем соединение и получаем данные
         return listOf()

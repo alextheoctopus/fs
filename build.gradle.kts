@@ -27,6 +27,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
 
     implementation("com.google.protobuf:protobuf-kotlin:$protobufVersion")
+    implementation("org.lz4:lz4-java:1.8.0") //xxHash64
 
     compileOnly("org.apache.tomcat:annotations-api:6.0.53")
 

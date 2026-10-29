@@ -21,10 +21,7 @@ class FeatureStoreServer(
 }
 
 fun main() {
-    val nodes= NodeConfig.getNodes()
-    nodes.forEach {node->
-        println("Adding ${node.id} ${node.host}:${node.port}")
-    }
+
     val port = 9090
     val server = FeatureStoreServer(port)
     server.start()
