@@ -1,5 +1,6 @@
 package com.itmo.featurestore.mapper
 
+import NodeRouter
 import com.itmo.featurestore.storage.RedisStorage
 import com.proto.api.Api
 import com.proto.api.Api.EntityRecordRedis
@@ -27,10 +28,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
     private fun loadFromRedis(request: GetRequest): MutableMap<String, RedisPayload> {
         val entityKeys = extractEntityKeys(request)
 
-        val redisKeys = toRedisKeys(entityKeys)
-
-
-        val payloads = getPayloads(redisKeys)
+        val payloads = getPayloads(entityKeys)
 
         return mapPayloadsToEntities(entityKeys, payloads)
     }
@@ -39,12 +37,12 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
         return request.entityKeysList.filter { it.isNotEmpty() }
     }
 
-    private fun toRedisKeys(entityKeys: List<String>): List<String> {
-        return entityKeys.map { "entity:$it" }
+    private fun toRedisKeys(entityKeys: List<String>): List<String> {//old
+        return entityKeys.map { it }
     }
 
     private fun getPayloads(redisKeys: List<String>): List<RedisPayload?> {
-        return storage.getPayloads(redisKeys)
+        return storage.getPayloadsD(redisKeys)
     }
 
     private fun mapPayloadsToEntities(
@@ -87,30 +85,37 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                         detectedType = FeatureTypeSingle.ValuesCase.STRING_VALUE
                         stringValues.add(featureValue.stringValue)
                     }
+
                     FeatureTypeSingle.ValuesCase.INT_VALUE -> {
                         detectedType = FeatureTypeSingle.ValuesCase.INT_VALUE
                         intValues.add(featureValue.intValue)
                     }
+
                     FeatureTypeSingle.ValuesCase.LONG_VALUE -> {
                         detectedType = FeatureTypeSingle.ValuesCase.LONG_VALUE
                         longValues.add(featureValue.longValue)
                     }
+
                     FeatureTypeSingle.ValuesCase.FLOAT_VALUE -> {
                         detectedType = FeatureTypeSingle.ValuesCase.FLOAT_VALUE
                         floatValues.add(featureValue.floatValue)
                     }
+
                     FeatureTypeSingle.ValuesCase.DOUBLE_VALUE -> {
                         detectedType = FeatureTypeSingle.ValuesCase.DOUBLE_VALUE
                         doubleValues.add(featureValue.doubleValue)
                     }
+
                     FeatureTypeSingle.ValuesCase.BOOL_VALUE -> {
                         detectedType = FeatureTypeSingle.ValuesCase.BOOL_VALUE
                         boolValues.add(featureValue.boolValue)
                     }
+
                     FeatureTypeSingle.ValuesCase.BYTES_VALUE -> {
                         detectedType = FeatureTypeSingle.ValuesCase.BYTES_VALUE
                         bytesValues.add(featureValue.bytesValue)
                     }
+
                     FeatureTypeSingle.ValuesCase.VALUES_NOT_SET, null -> {
                         continue
                     }
@@ -128,6 +133,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             )
                             .build()
                     }
+
                     FeatureTypeSingle.ValuesCase.LONG_VALUE -> {
                         FeatureColumn.newBuilder()
                             .setLongValues(
@@ -137,6 +143,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             )
                             .build()
                     }
+
                     FeatureTypeSingle.ValuesCase.FLOAT_VALUE -> {
                         FeatureColumn.newBuilder()
                             .setFloatValues(
@@ -146,6 +153,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             )
                             .build()
                     }
+
                     FeatureTypeSingle.ValuesCase.DOUBLE_VALUE -> {
                         FeatureColumn.newBuilder()
                             .setDoubleValues(
@@ -155,6 +163,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             )
                             .build()
                     }
+
                     FeatureTypeSingle.ValuesCase.STRING_VALUE -> {
                         FeatureColumn.newBuilder()
                             .setStringValues(
@@ -164,6 +173,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             )
                             .build()
                     }
+
                     FeatureTypeSingle.ValuesCase.BOOL_VALUE -> {
                         FeatureColumn.newBuilder()
                             .setBoolValues(
@@ -173,6 +183,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             )
                             .build()
                     }
+
                     FeatureTypeSingle.ValuesCase.BYTES_VALUE -> {
                         FeatureColumn.newBuilder()
                             .setBytesValues(
@@ -182,6 +193,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             )
                             .build()
                     }
+
                     FeatureTypeSingle.ValuesCase.VALUES_NOT_SET, null -> continue
                 }
 
@@ -201,7 +213,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
         val entityFeatures = columnsMap.keys
         val result: MutableList<EntityRecordRedis> = mutableListOf()
 
-        for (i in 0 ..< entitiesCount) {
+        for (i in 0..<entitiesCount) {
             val valuesPayload: MutableMap<String, FeatureTypeSingle> = mutableMapOf()
             for (feature in entityFeatures) {
                 if (columnsMap[feature] == null) {
@@ -222,6 +234,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             continue
                         }
                     }
+
                     Api.FeatureColumn.ValuesCase.INT_VALUES -> {
                         val values = byFeature.intValues.valuesList
                         if (i < values.size) {
@@ -231,6 +244,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             continue
                         }
                     }
+
                     Api.FeatureColumn.ValuesCase.LONG_VALUES -> {
                         val values = byFeature.longValues.valuesList
                         if (i < values.size) {
@@ -240,6 +254,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             continue
                         }
                     }
+
                     Api.FeatureColumn.ValuesCase.FLOAT_VALUES -> {
                         val values = byFeature.floatValues.valuesList
                         if (i < values.size) {
@@ -249,6 +264,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             continue
                         }
                     }
+
                     Api.FeatureColumn.ValuesCase.DOUBLE_VALUES -> {
                         val values = byFeature.doubleValues.valuesList
                         if (i < values.size) {
@@ -258,6 +274,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             continue
                         }
                     }
+
                     Api.FeatureColumn.ValuesCase.BOOL_VALUES -> {
                         val values = byFeature.boolValues.valuesList
                         if (i < values.size) {
@@ -267,6 +284,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             continue
                         }
                     }
+
                     Api.FeatureColumn.ValuesCase.BYTES_VALUES -> {
                         val values = byFeature.bytesValues.valuesList
                         if (i < values.size) {
@@ -276,10 +294,12 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
                             continue
                         }
                     }
+
                     Api.FeatureColumn.ValuesCase.VALUES_NOT_SET -> {
                         println("Type is not set for feature $feature. Skip")
                         continue
                     }
+
                     null -> {
                         println("Feature object is null for $feature. Skip")
                         continue
@@ -292,7 +312,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
 
             result.add(
                 EntityRecordRedis.newBuilder()
-                    .setKey("entity:${entityKeys[i]}")
+                    .setKey(entityKeys[i])
                     .setValue(redisPayload)
                     .build()
             )
@@ -300,8 +320,14 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
 
         return result
     }
+    /*[
+    EntityRecordRedis("patient:1", bytes1),
+    EntityRecordRedis("patient:2", bytes2),
+     ]*/
 
     fun saveToRedis(records: List<EntityRecordRedis>) {
-        storage.saveAll(records)
+        //Формируем структуру записей по нодам
+        val recordsByNode = NodeRouter().formStructure(records) { it -> it.key }
+        storage.saveAll(recordsByNode)
     }
 }

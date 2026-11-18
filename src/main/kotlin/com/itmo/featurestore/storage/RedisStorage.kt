@@ -1,9 +1,12 @@
 package com.itmo.featurestore.storage
 
+import NodeRouter
 import com.itmo.featurestore.storage.cluster.NodeConfig
 import com.proto.api.Api.EntityRecordRedis
 import com.proto.api.Api.RedisPayload
 import redis.clients.jedis.Jedis
+
+typealias RecordsByNode = Array<MutableList<EntityRecordRedis>>
 
 class RedisStorage(
     private val host: String = "localhost",
@@ -27,16 +30,42 @@ class RedisStorage(
         }
     }
 
-    fun getPayloadsD(keys: List<String>): List<RedisPayload?>{// функция распределенная - на конце Distributed
-
-        //определить количество и значения портов
-        val nodes= NodeConfig.getNodes()
-
+    fun getPayloadsD(keys: List<String>): List<RedisPayload?> {// функция распределенная - на конце Distributed
         //в функцию роутера мы передаем найденные порты и ключи
+        val router = NodeRouter()
 
         //роутер возвращает легковесную структуру, которая будет отражать связь между ключами и нодами
-        // по каждому массиву ключей открываем соединение и получаем данные
-        return listOf()
+        val keysByNodes =
+            router.formStructure(keys) { it } //Приводим название ключа к формату хранилища
+
+        //сопоставляем каждый ключ с найденным значением
+        val payloadByKey = mutableMapOf<String, RedisPayload?>()
+
+        // mget по каждой ноде открываем соединение и получаем данные
+        val nodes = router.nodes
+        for ((index, nodeKeys) in keysByNodes.withIndex()) {
+
+            if (nodeKeys.isEmpty()) continue
+
+            Jedis(nodes[index].host, nodes[index].port).use { jedis ->
+                val binaryKeys: Array<ByteArray> = nodeKeys
+                    .map { it.toByteArray() }
+                    .toTypedArray()
+                val values = jedis.mget(*binaryKeys)
+                //формируем такую структуру payloadsByKey = {
+                //    patient:3 → payload3,
+                //    patient:1 → payload1,
+                //}
+                for (i in nodeKeys.indices) {
+                    val bytes = values[i]
+
+                    payloadByKey[nodeKeys[i]] =
+                        bytes?.let { RedisPayload.parseFrom(it) }
+                }
+            }
+        }
+        //возвращаем данные в запрошенном порядке (т.к. ключи перемешались по нодам)
+        return keys.map { key -> payloadByKey[key] }
     }
 
     fun save(record: EntityRecordRedis) {
@@ -45,17 +74,28 @@ class RedisStorage(
         }
     }
 
-    fun saveAll(records: List<EntityRecordRedis>) {
-        if (records.isEmpty()) return
+    fun saveAll(recordsByNode: RecordsByNode) {
+        val nodes = NodeConfig.getNodes()
 
-        Jedis(host, port).use { jedis ->
-            val pipeline = jedis.pipelined()
-            for (record in records) {
-                pipeline.set(record.key.toByteArray(), record.value.toByteArray())
+        require(recordsByNode.size == nodes.size)
+
+        for ((nodeIndex, nodeRecords) in recordsByNode.withIndex()) {
+            //Если Rendezvous Hashing не назначил конкретной ноде ни одной записи, незачем открывать соединение с ней.
+            if (nodeRecords.isEmpty()) continue
+            val node = nodes[nodeIndex]
+            Jedis(node.host, node.port).use { jedis ->
+                val pipeline = jedis.pipelined()
+                for (record in nodeRecords) {
+                    pipeline.set(
+                        record.key.toByteArray(Charsets.UTF_8),
+                        record.value.toByteArray()
+                    )
+                }
+                pipeline.sync()
             }
-            pipeline.sync()
         }
     }
+
 
     fun getRaw(key: String): ByteArray? {
         return Jedis(host, port).use { jedis ->

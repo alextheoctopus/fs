@@ -94,6 +94,13 @@ tasks.register<JavaExec>("featureStoreServer") {
     mainClass.set("com.itmo.featurestore.FeatureStoreServerKt")
     classpath = sourceSets["main"].runtimeClasspath
 }
+
+tasks.register<JavaExec>("clientService") {
+    group = "application"
+    mainClass.set("com.itmo.client.ClientServiceKt")
+    classpath = sourceSets["main"].runtimeClasspath
+}
+
 jmh {
     resultFormat.set("JSON")
     includes.set(listOf(".*BuildGetResponseBenchmark.*"))

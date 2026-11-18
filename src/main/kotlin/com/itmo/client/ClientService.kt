@@ -20,11 +20,14 @@ class ClientService {
                 .build()
         // grpc вызов на сервер 9090
         val response = stub.get(request)
-        println(response)
+        println("Count entities: ${response.entityKeysCount}")
+        println("Features: ${response.columnsMap.keys}")
+        println("FirstKey: ${response.entityKeysList.firstOrNull()}")
     }
 
     fun put(
-        /*сюда можно аргументы, которые entities,features, values*/ ) {
+        /*сюда можно аргументы, которые entities,features, values*/
+    ) {
 
         val request =
             PutRequest.newBuilder()
@@ -118,7 +121,7 @@ class ClientService {
 
 fun main() {
     val clientService = ClientService()
-//    clientService.preload(1000,10)
+ clientService.preload(1000, 10)
     clientService.get()
     clientService.shutdown()
 }

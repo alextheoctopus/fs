@@ -7,7 +7,8 @@ WORKDIR /app
 
 COPY . .
 
-RUN chmod +x ./gradlew
+RUN sed -i 's/\r$//' ./gradlew && chmod +x ./gradlew
+
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew installDist --no-daemon
 
