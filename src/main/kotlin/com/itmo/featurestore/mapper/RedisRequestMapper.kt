@@ -1,6 +1,7 @@
 package com.itmo.featurestore.mapper
 
-import NodeRouter
+import com.itmo.featurestore.storage.DistributedGetResult
+import com.itmo.featurestore.storage.cluster.NodeRouter
 import com.itmo.featurestore.storage.RedisStorage
 import com.proto.api.Api
 import com.proto.api.Api.EntityRecordRedis
@@ -21,16 +22,21 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
      распарсить и отдать запрашиваемые фичи
     */
     fun getRequestKeysParser(request: GetRequest): GetResponse {
-        val kotlinEntityValue = loadFromRedis(request)
-        return buildGetResponse(request, kotlinEntityValue)
-    }
 
-    private fun loadFromRedis(request: GetRequest): MutableMap<String, RedisPayload> {
         val entityKeys = extractEntityKeys(request)
 
-        val payloads = getPayloads(entityKeys)
+        // Получаем и данные, и список недоступных ключей
+        val result = getPayloads(entityKeys)
 
-        return mapPayloadsToEntities(entityKeys, payloads)
+        // Преобразуем успешно прочитанные данные в Map
+        val kotlinEntityValue =
+            mapPayloadsToEntities(entityKeys, result.payloads)
+
+        return buildGetResponse(
+            request,
+            kotlinEntityValue,
+            result.unavailableKeys
+        )
     }
 
     private fun extractEntityKeys(request: GetRequest): List<String> {
@@ -41,7 +47,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
         return entityKeys.map { it }
     }
 
-    private fun getPayloads(redisKeys: List<String>): List<RedisPayload?> {
+    private fun getPayloads(redisKeys: List<String>): RedisStorage.DistributedGetResult {
         return storage.getPayloadsD(redisKeys)
     }
 
@@ -60,7 +66,8 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
 
     fun buildGetResponse(
         request: GetRequest,
-        kotlinEntityValue: MutableMap<String, RedisPayload>
+        kotlinEntityValue: MutableMap<String, RedisPayload>,
+        unavailableKeys: List<String>
     ): GetResponse {
         // Фичи из запроса
         val requestedFeatures = request.featuresList.filter { it.isNotEmpty() }
@@ -202,6 +209,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
 
         return GetResponse.newBuilder()
             .addAllEntityKeys(kotlinEntityValue.keys)
+            .addAllUnavailableKeys(unavailableKeys)
             .putAllColumns(resultColumns)
             .build()
     }
@@ -327,7 +335,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
 
     fun saveToRedis(records: List<EntityRecordRedis>) {
         //Формируем структуру записей по нодам
-        val recordsByNode = NodeRouter().formStructure(records) { it -> it.key }
+        val recordsByNode = NodeRouter().formStructure(records, { it -> it.key }, 2, NodeRouter.StorageOperation.PUT)
         storage.saveAll(recordsByNode)
     }
 }

@@ -1,27 +1,65 @@
 Команды запуска
 
 ``` powershell
-$env:VALKEY_NODE_COUNT = "4"                          
+$env:VALKEY_NODE_COUNT = "4" 
+``` 
+
+``` powershell
 docker compose up -d --build --scale valkey=4  
+```
+
+#пересобрать сервер
+
+``` powershell
+docker compose up -d --build --no-deps feature-store
+```
+
 #Посмотреть как ключи распределились
+
+``` powershell
 docker compose exec --index 4 valkey valkey-cli DBSIZE
+```
+
 #Очистить базы
+
+``` powershell
  1..4 | ForEach-Object {
 docker compose exec -T --index $_ valkey valkey-cli FLUSHALL
 }
+```
+
 #Посмотреть сколько осталось на каждой ноде
+
+``` powershell
 1..4 | ForEach-Object {
     docker compose exec -T --index $_ valkey valkey-cli DBSIZE
 }
-#запрос действия
-.\gradlew.bat clientService --console=plain
-#проверка распределения ключей
-PS C:\Users\Feb2022\Desktop\ITMO Master\Custom_fs\fs> 1..4 | ForEach-Object {                    
->>     docker compose exec -T --index $_ valkey valkey-cli DBSIZE                                                                                                                                       
->> }                                                                                                                                                                                                    
-235
-245
-260
-260
+```
 
+#запрос действия
+
+``` powershell
+.\gradlew.bat clientService --console=plain
+```
+
+#проверка распределения ключей
+
+``` powershell 1..4 | ForEach-Object {                    
+  docker compose exec -T --index $_ valkey valkey-cli DBSIZE                                                                                                                                       
+}   
+```                                                                                                                                                                                                 
+
+# проверить распределение ключей по нодам
+
+``` powershell                    
+1..4 | ForEach-Object {
+Write-Host "Valkey-$_"
+docker compose exec -T --index $_ valkey valkey-cli DBSIZE
+}
+```
+
+# Логи сервера
+
+``` powershell
+docker compose logs --tail=50 feature-store
 ```

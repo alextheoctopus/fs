@@ -15,14 +15,17 @@ class ClientService {
     fun get() {
         val request =
             GetRequest.newBuilder()
-                .addAllEntityKeys(mutableListOf("patient1", "patient2"))
+                .addAllEntityKeys(mutableListOf("patient148", "patient567"))
                 .addAllFeatures(mutableListOf("f1", "f2"))
                 .build()
         // grpc вызов на сервер 9090
         val response = stub.get(request)
         println("Count entities: ${response.entityKeysCount}")
-        println("Features: ${response.columnsMap.keys}")
+        println("Values: ${response.columnsMap.values}")
         println("FirstKey: ${response.entityKeysList.firstOrNull()}")
+        println("SecondKey: ${response.entityKeysList}")
+        println("unavailableKeysList: ${response.unavailableKeysList}")
+
     }
 
     fun put(
@@ -121,7 +124,7 @@ class ClientService {
 
 fun main() {
     val clientService = ClientService()
- clientService.preload(1000, 10)
+//    clientService.preload(1000, 10)
     clientService.get()
     clientService.shutdown()
 }

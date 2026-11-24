@@ -25,7 +25,9 @@ message FeatureColumn{
 
 message PutRequest {
   repeated string entity_keys = 1;
-  map<string, FeatureColumn> columns = 3;
+  map<string, FeatureColumn> columns = 2;
+
+  repeated string unwritten_keys = 3;
 }
 
 message GetRequest{
@@ -35,7 +37,9 @@ message GetRequest{
 
 message GetResponse {
   repeated string entity_keys = 1;
-  map<string, FeatureColumn> columns = 3;
+  map<string, FeatureColumn> columns = 2;
+
+  repeated string unavailable_keys = 3;
 }
 
 message PutResponse {

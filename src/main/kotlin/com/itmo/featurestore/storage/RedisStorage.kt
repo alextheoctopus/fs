@@ -1,17 +1,31 @@
 package com.itmo.featurestore.storage
 
-import NodeRouter
+import com.itmo.featurestore.storage.cluster.NodeRouter
 import com.itmo.featurestore.storage.cluster.NodeConfig
+import com.itmo.featurestore.storage.cluster.StorageNode
 import com.proto.api.Api.EntityRecordRedis
 import com.proto.api.Api.RedisPayload
 import redis.clients.jedis.Jedis
+import redis.clients.jedis.exceptions.JedisConnectionException
 
 typealias RecordsByNode = Array<MutableList<EntityRecordRedis>>
 
+data class DistributedGetResult(
+    val payloads: List<RedisPayload?>,
+    val unavailableKeys: List<String>
+)
+
 class RedisStorage(
     private val host: String = "localhost",
-    private val port: Int = 6379
-) {
+    private val port: Int = 6379,
+
+    ) {
+    var rfLimit: Int = 2
+
+    data class DistributedGetResult(
+        val payloads: List<RedisPayload?>,
+        val unavailableKeys: List<String>
+    )
 
     fun getPayloads(keys: List<String>): List<RedisPayload?> {
         if (keys.isEmpty()) return emptyList()
@@ -30,42 +44,96 @@ class RedisStorage(
         }
     }
 
-    fun getPayloadsD(keys: List<String>): List<RedisPayload?> {// функция распределенная - на конце Distributed
-        //в функцию роутера мы передаем найденные порты и ключи
+    /** TODO: добавить рекурсию вызовов, т.к. реплик может быть больше, чем 2
+     *  TODO: добавить возможность выбирать replication factor при запуске
+     *  TODO: добавить cлучай при отказе всех главных нод и реплик и формирование ответа с unavailable_nodes */
+    fun getPayloadsD(keys: List<String>): DistributedGetResult {// функция распределенная - на конце Distributed
         val router = NodeRouter()
 
-        //роутер возвращает легковесную структуру, которая будет отражать связь между ключами и нодами
-        val keysByNodes =
-            router.formStructure(keys) { it } //Приводим название ключа к формату хранилища
+//        // ВРЕМЕННО: проверяем расположение Primary и Replica
+//        val replicas = router.findReplicas("patient148", 2)
+//
+//        println("Primary: ${replicas[0].id}")
+//        println("Replica: ${replicas[1].id}")
 
-        //сопоставляем каждый ключ с найденным значением
+        val unavailableKeys = mutableListOf<String>()
+
+        val keysByPrimaryNodes =
+            router.formStructure(
+                keys,
+                { it },
+                1,
+                NodeRouter.StorageOperation.GET
+            )  //Приводим название ключа к формату хранилища
         val payloadByKey = mutableMapOf<String, RedisPayload?>()
 
-        // mget по каждой ноде открываем соединение и получаем данные
         val nodes = router.nodes
+
+        goTroughNodes(keysByPrimaryNodes, payloadByKey, nodes, router, 1, unavailableKeys)
+        return DistributedGetResult(
+            payloads = keys.map { key -> payloadByKey[key] },
+            unavailableKeys = unavailableKeys
+        )
+    }
+
+
+    private fun goTroughNodes(
+        keysByNodes: Array<MutableList<String>>,
+        payloadByKey: MutableMap<String, RedisPayload?>,
+        nodes: List<StorageNode>,
+        router: NodeRouter,
+        rfLocal: Int, unavailableKeys: MutableList<String>
+    ) {
+        val failedKeys = mutableListOf<String>()
+        println("Current replication level: $rfLocal")
+        println("Keys by nodes: ${keysByNodes.contentToString()}")
         for ((index, nodeKeys) in keysByNodes.withIndex()) {
-
             if (nodeKeys.isEmpty()) continue
+            try {
+                val values = readBatch(nodes[index], nodeKeys)
+                println("Reading from ${nodes[index].id}, level: $rfLocal")
 
-            Jedis(nodes[index].host, nodes[index].port).use { jedis ->
-                val binaryKeys: Array<ByteArray> = nodeKeys
-                    .map { it.toByteArray() }
-                    .toTypedArray()
-                val values = jedis.mget(*binaryKeys)
-                //формируем такую структуру payloadsByKey = {
-                //    patient:3 → payload3,
-                //    patient:1 → payload1,
-                //}
+
                 for (i in nodeKeys.indices) {
-                    val bytes = values[i]
+                    println("Key: ${nodeKeys[i]}, found: ${values[i] != null}")
 
                     payloadByKey[nodeKeys[i]] =
-                        bytes?.let { RedisPayload.parseFrom(it) }
+                        values[i]?.let { RedisPayload.parseFrom(it) }
                 }
+            } catch (e: JedisConnectionException) {//если не получилось произвести запрос к ноде - она недоступна (Могут быть другие причины?)
+                println("Primary ${nodes[index].id} is unavailable")
+                failedKeys.addAll(nodeKeys)
+            }
+        }//прошли по всем нодам, извлекли данные по ключам и записали в payloadByKey. Неответившие ключи собрали в список unavailableKeys
+
+        if (rfLocal < rfLimit && failedKeys.isNotEmpty()) {//Если у нас есть несобранные ключи и мы можем посмотреть ключи с реплик, вызываем функцию еще раз
+            val nextRfLocal = rfLocal + 1
+            val keysByReplicaNodes =
+                router.formStructure(failedKeys, { it }, nextRfLocal, NodeRouter.StorageOperation.GET)
+            goTroughNodes(keysByReplicaNodes, payloadByKey, nodes, router, nextRfLocal, unavailableKeys)
+        } else {
+            for (key in failedKeys) {
+                payloadByKey[key] = null
+                unavailableKeys.add(key)
             }
         }
-        //возвращаем данные в запрошенном порядке (т.к. ключи перемешались по нодам)
-        return keys.map { key -> payloadByKey[key] }
+
+    }
+
+
+    private fun readBatch(
+        node: StorageNode,
+        keys: List<String>
+    ): List<ByteArray?> {
+
+        Jedis(node.host, node.port).use { jedis ->
+
+            val binaryKeys = keys
+                .map { it.toByteArray(Charsets.UTF_8) }
+                .toTypedArray()
+
+            return jedis.mget(*binaryKeys)
+        }
     }
 
     fun save(record: EntityRecordRedis) {
@@ -80,7 +148,7 @@ class RedisStorage(
         require(recordsByNode.size == nodes.size)
 
         for ((nodeIndex, nodeRecords) in recordsByNode.withIndex()) {
-            //Если Rendezvous Hashing не назначил конкретной ноде ни одной записи, незачем открывать соединение с ней.
+//Если Rendezvous Hashing не назначил конкретной ноде ни одной записи, незачем открывать соединение с ней.
             if (nodeRecords.isEmpty()) continue
             val node = nodes[nodeIndex]
             Jedis(node.host, node.port).use { jedis ->
