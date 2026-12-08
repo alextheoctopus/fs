@@ -15,8 +15,22 @@ object NodeConfig{
             StorageNode(
                 id = "valkey-$index",
                 host="$prefix$index",
-                port = 6379
+                port = getNodePort()
             )
         }
+    }
+
+    fun getReplicationFactor(): Int {
+        val rf = System.getenv("FEATURE_STORE_RF")?.toIntOrNull() ?: 2
+
+        require(rf in 1..getNodes().size) {
+            "Invalid replication factor: $rf"
+        }
+
+        return rf
+    }
+
+    fun getNodePort(): Int {
+        return System.getenv("VALKEY_NODE_PORT")?.toIntOrNull() ?: 6379
     }
 }

@@ -3,6 +3,7 @@ package com.itmo.featurestore.storage
 import com.itmo.featurestore.storage.cluster.NodeRouter
 import com.itmo.featurestore.storage.cluster.NodeConfig
 import com.itmo.featurestore.storage.cluster.StorageNode
+import com.proto.api.Api
 import com.proto.api.Api.EntityRecordRedis
 import com.proto.api.Api.RedisPayload
 import redis.clients.jedis.Jedis
@@ -20,7 +21,7 @@ class RedisStorage(
     private val port: Int = 6379,
 
     ) {
-    var rfLimit: Int = 2
+    private val rfLimit: Int = NodeConfig.getReplicationFactor()
 
     data class DistributedGetResult(
         val payloads: List<RedisPayload?>,
@@ -91,14 +92,20 @@ class RedisStorage(
             if (nodeKeys.isEmpty()) continue
             try {
                 val values = readBatch(nodes[index], nodeKeys)
-                println("Reading from ${nodes[index].id}, level: $rfLocal")
-
+                println("$nodeKeys    |     $values")
 
                 for (i in nodeKeys.indices) {
-                    println("Key: ${nodeKeys[i]}, found: ${values[i] != null}")
+                    val bytes = values[i]
+                    val key = nodeKeys[i]
 
-                    payloadByKey[nodeKeys[i]] =
-                        values[i]?.let { RedisPayload.parseFrom(it) }
+                    if (bytes != null) {
+                        // Ключ найден — сохраняем значение
+                        payloadByKey[key] = RedisPayload.parseFrom(bytes)
+                    } else {
+                        // Ключ отсутствует на ноде — проверим следующую реплику
+                        failedKeys.add(key)
+                    }
+                    println("Key: $key, found: ${bytes != null}")
                 }
             } catch (e: JedisConnectionException) {//если не получилось произвести запрос к ноде - она недоступна (Могут быть другие причины?)
                 println("Primary ${nodes[index].id} is unavailable")
@@ -142,8 +149,10 @@ class RedisStorage(
         }
     }
 
-    fun saveAll(recordsByNode: RecordsByNode) {
+    fun saveAll(recordsByNode: RecordsByNode): List<String> {
         val nodes = NodeConfig.getNodes()
+        val unwrittenKeys = mutableSetOf<String>()
+        val writtenKeys = mutableSetOf<String>()
 
         require(recordsByNode.size == nodes.size)
 
@@ -151,19 +160,38 @@ class RedisStorage(
 //Если Rendezvous Hashing не назначил конкретной ноде ни одной записи, незачем открывать соединение с ней.
             if (nodeRecords.isEmpty()) continue
             val node = nodes[nodeIndex]
-            Jedis(node.host, node.port).use { jedis ->
-                val pipeline = jedis.pipelined()
+            try {
+                jedisPut(node, nodeRecords)
+                // Запись на эту ноду завершилась успешно
                 for (record in nodeRecords) {
-                    pipeline.set(
-                        record.key.toByteArray(Charsets.UTF_8),
-                        record.value.toByteArray()
-                    )
+                    writtenKeys.add(record.key)
                 }
-                pipeline.sync()
+            } catch (e: JedisConnectionException) {
+                // Запись на эту ноду не подтверждена
+                for (record in nodeRecords) {
+                    unwrittenKeys.add(record.key)
+                }
             }
         }
+        //отфильтровать unwritten по written и оставить только те, которые не записались вообще ни на одну ноду?
+        unwrittenKeys.removeAll(writtenKeys)
+
+        return unwrittenKeys.toList()
     }
 
+    fun jedisPut(node: StorageNode, nodeRecords: MutableList<EntityRecordRedis>) {
+        Jedis(node.host, node.port).use { jedis ->
+            val pipeline = jedis.pipelined()
+            for (record in nodeRecords) {
+                /**TODO: Может заменить на mset?*/
+                pipeline.set(
+                    record.key.toByteArray(Charsets.UTF_8),
+                    record.value.toByteArray()
+                )
+            }
+            pipeline.sync()
+        }
+    }
 
     fun getRaw(key: String): ByteArray? {
         return Jedis(host, port).use { jedis ->

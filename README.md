@@ -63,3 +63,42 @@ docker compose exec -T --index $_ valkey valkey-cli DBSIZE
 ``` powershell
 docker compose logs --tail=50 feature-store
 ```
+
+# Проверка ключа на нодах
+
+```powershell
+1..4 | ForEach-Object {
+Write-Host "Valkey-$_"
+docker compose exec -T --index $_ valkey valkey-cli EXISTS patient148
+}
+```
+
+# Проверка какие ключи не записались
+```powershell
+$found = [System.Collections.Generic.HashSet[string]]::new()
+
+# Собираем ключи со всех четырех нод
+1..4 | ForEach-Object {
+    $nodeIndex = $_
+
+    $nodeKeys = docker compose exec -T --index $nodeIndex valkey valkey-cli --scan --pattern "patient*"
+
+    foreach ($key in $nodeKeys) {
+        [void]$found.Add($key.Trim())
+    }
+}
+
+# Находим ключи, которые отсутствуют на всех нодах
+$missing = @(
+    1..1000 | ForEach-Object {
+        "patient$_"
+    } | Where-Object {
+        -not $found.Contains($_)
+    }
+)
+
+Write-Host "Missing keys count: $($missing.Count)"
+Write-Host "Missing keys: $($missing -join ', ')"
+```
+
+

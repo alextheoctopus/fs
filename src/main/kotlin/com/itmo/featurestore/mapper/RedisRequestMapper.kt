@@ -3,6 +3,7 @@ package com.itmo.featurestore.mapper
 import com.itmo.featurestore.storage.DistributedGetResult
 import com.itmo.featurestore.storage.cluster.NodeRouter
 import com.itmo.featurestore.storage.RedisStorage
+import com.itmo.featurestore.storage.cluster.NodeConfig
 import com.proto.api.Api
 import com.proto.api.Api.EntityRecordRedis
 import com.proto.api.Api.FeatureColumn
@@ -333,9 +334,9 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
     EntityRecordRedis("patient:2", bytes2),
      ]*/
 
-    fun saveToRedis(records: List<EntityRecordRedis>) {
+    fun saveToRedis(records: List<EntityRecordRedis>): List<String> {
         //Формируем структуру записей по нодам
-        val recordsByNode = NodeRouter().formStructure(records, { it -> it.key }, 2, NodeRouter.StorageOperation.PUT)
-        storage.saveAll(recordsByNode)
+        val recordsByNode = NodeRouter().formStructure(records, { it -> it.key }, NodeConfig.getReplicationFactor(), NodeRouter.StorageOperation.PUT)
+        return storage.saveAll(recordsByNode)
     }
 }

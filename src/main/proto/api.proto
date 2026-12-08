@@ -27,7 +27,6 @@ message PutRequest {
   repeated string entity_keys = 1;
   map<string, FeatureColumn> columns = 2;
 
-  repeated string unwritten_keys = 3;
 }
 
 message GetRequest{
@@ -45,6 +44,8 @@ message GetResponse {
 message PutResponse {
   uint32 written_entities = 1;
   bool success = 2;
+
+  repeated string unwritten_keys = 3;
 }
 
 service FeatureStore {

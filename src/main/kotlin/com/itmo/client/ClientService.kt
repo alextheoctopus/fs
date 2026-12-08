@@ -115,6 +115,10 @@ class ClientService {
 
         val response = stub.put(request)
         println("Preload completed. Written entities = ${response.writtenEntities}")
+
+        println("Preload completed. Unwritten keys = ${response.unwrittenKeysList}")
+        println("Preload completed. Unwritten keys = ${response.unwrittenKeysCount}")
+
     }
 
     fun shutdown() {
@@ -124,7 +128,7 @@ class ClientService {
 
 fun main() {
     val clientService = ClientService()
-//    clientService.preload(1000, 10)
-    clientService.get()
+    clientService.preload(1000, 10)
+//    clientService.get()
     clientService.shutdown()
 }
