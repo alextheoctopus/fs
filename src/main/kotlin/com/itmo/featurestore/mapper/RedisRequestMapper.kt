@@ -1,6 +1,5 @@
 package com.itmo.featurestore.mapper
 
-import com.itmo.featurestore.storage.DistributedGetResult
 import com.itmo.featurestore.storage.cluster.NodeRouter
 import com.itmo.featurestore.storage.RedisStorage
 import com.itmo.featurestore.storage.cluster.NodeConfig
@@ -36,7 +35,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
         return buildGetResponse(
             request,
             kotlinEntityValue,
-            result.unavailableKeys
+            result.isComplete
         )
     }
 
@@ -68,7 +67,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
     fun buildGetResponse(
         request: GetRequest,
         kotlinEntityValue: MutableMap<String, RedisPayload>,
-        unavailableKeys: List<String>
+        isComplete: Boolean
     ): GetResponse {
         // Фичи из запроса
         val requestedFeatures = request.featuresList.filter { it.isNotEmpty() }
@@ -210,7 +209,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
 
         return GetResponse.newBuilder()
             .addAllEntityKeys(kotlinEntityValue.keys)
-            .addAllUnavailableKeys(unavailableKeys)
+            .setIsComplete(isComplete)
             .putAllColumns(resultColumns)
             .build()
     }
@@ -334,7 +333,7 @@ class RedisRequestMapper(private val storage: RedisStorage = RedisStorage()) {
     EntityRecordRedis("patient:2", bytes2),
      ]*/
 
-    fun saveToRedis(records: List<EntityRecordRedis>): List<String> {
+    fun saveToRedis(records: List<EntityRecordRedis>): Boolean{
         //Формируем структуру записей по нодам
         val recordsByNode = NodeRouter().formStructure(records, { it -> it.key }, NodeConfig.getReplicationFactor(), NodeRouter.StorageOperation.PUT)
         return storage.saveAll(recordsByNode)

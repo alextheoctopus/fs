@@ -3,18 +3,12 @@ package com.itmo.featurestore.storage
 import com.itmo.featurestore.storage.cluster.NodeRouter
 import com.itmo.featurestore.storage.cluster.NodeConfig
 import com.itmo.featurestore.storage.cluster.StorageNode
-import com.proto.api.Api
 import com.proto.api.Api.EntityRecordRedis
 import com.proto.api.Api.RedisPayload
 import redis.clients.jedis.Jedis
 import redis.clients.jedis.exceptions.JedisConnectionException
 
 typealias RecordsByNode = Array<MutableList<EntityRecordRedis>>
-
-data class DistributedGetResult(
-    val payloads: List<RedisPayload?>,
-    val unavailableKeys: List<String>
-)
 
 class RedisStorage(
     private val host: String = "localhost",
@@ -25,7 +19,8 @@ class RedisStorage(
 
     data class DistributedGetResult(
         val payloads: List<RedisPayload?>,
-        val unavailableKeys: List<String>
+        val unavailableKeys: List<String>,
+        val isComplete: Boolean
     )
 
     fun getPayloads(keys: List<String>): List<RedisPayload?> {
@@ -45,9 +40,7 @@ class RedisStorage(
         }
     }
 
-    /** TODO: добавить рекурсию вызовов, т.к. реплик может быть больше, чем 2
-     *  TODO: добавить возможность выбирать replication factor при запуске
-     *  TODO: добавить cлучай при отказе всех главных нод и реплик и формирование ответа с unavailable_nodes */
+
     fun getPayloadsD(keys: List<String>): DistributedGetResult {// функция распределенная - на конце Distributed
         val router = NodeRouter()
 
@@ -58,7 +51,6 @@ class RedisStorage(
 //        println("Replica: ${replicas[1].id}")
 
         val unavailableKeys = mutableListOf<String>()
-
         val keysByPrimaryNodes =
             router.formStructure(
                 keys,
@@ -70,10 +62,17 @@ class RedisStorage(
 
         val nodes = router.nodes
 
-        goTroughNodes(keysByPrimaryNodes, payloadByKey, nodes, router, 1, unavailableKeys)
+        val isComplete = goTroughNodes(
+            keysByPrimaryNodes,
+            payloadByKey,
+            router.nodes,
+            router,
+            1
+        )
         return DistributedGetResult(
             payloads = keys.map { key -> payloadByKey[key] },
-            unavailableKeys = unavailableKeys
+            unavailableKeys = unavailableKeys,
+            isComplete = isComplete
         )
     }
 
@@ -83,8 +82,8 @@ class RedisStorage(
         payloadByKey: MutableMap<String, RedisPayload?>,
         nodes: List<StorageNode>,
         router: NodeRouter,
-        rfLocal: Int, unavailableKeys: MutableList<String>
-    ) {
+        rfLocal: Int
+    ): Boolean {
         val failedKeys = mutableListOf<String>()
         println("Current replication level: $rfLocal")
         println("Keys by nodes: ${keysByNodes.contentToString()}")
@@ -112,19 +111,33 @@ class RedisStorage(
                 failedKeys.addAll(nodeKeys)
             }
         }//прошли по всем нодам, извлекли данные по ключам и записали в payloadByKey. Неответившие ключи собрали в список unavailableKeys
-
-        if (rfLocal < rfLimit && failedKeys.isNotEmpty()) {//Если у нас есть несобранные ключи и мы можем посмотреть ключи с реплик, вызываем функцию еще раз
-            val nextRfLocal = rfLocal + 1
-            val keysByReplicaNodes =
-                router.formStructure(failedKeys, { it }, nextRfLocal, NodeRouter.StorageOperation.GET)
-            goTroughNodes(keysByReplicaNodes, payloadByKey, nodes, router, nextRfLocal, unavailableKeys)
-        } else {
-            for (key in failedKeys) {
-                payloadByKey[key] = null
-                unavailableKeys.add(key)
-            }
+        // Все ключи успешно получены
+        if (failedKeys.isEmpty()) {
+            return true
         }
 
+        // Остались ключи — проверяем следующую реплику
+        if (rfLocal < rfLimit) {
+            val nextRfLocal = rfLocal + 1
+
+            val keysByReplicaNodes = router.formStructure(
+                failedKeys,
+                { it },
+                nextRfLocal,
+                NodeRouter.StorageOperation.GET
+            )
+
+            return goTroughNodes(
+                keysByReplicaNodes,
+                payloadByKey,
+                nodes,
+                router,
+                nextRfLocal
+            )
+        }
+
+        // Реплики закончились, часть ключей получить не удалось
+        return false
     }
 
 
@@ -149,7 +162,7 @@ class RedisStorage(
         }
     }
 
-    fun saveAll(recordsByNode: RecordsByNode): List<String> {
+    fun saveAll(recordsByNode: RecordsByNode): Boolean {
         val nodes = NodeConfig.getNodes()
         val unwrittenKeys = mutableSetOf<String>()
         val writtenKeys = mutableSetOf<String>()
@@ -175,8 +188,7 @@ class RedisStorage(
         }
         //отфильтровать unwritten по written и оставить только те, которые не записались вообще ни на одну ноду?
         unwrittenKeys.removeAll(writtenKeys)
-
-        return unwrittenKeys.toList()
+        return unwrittenKeys.isEmpty()
     }
 
     fun jedisPut(node: StorageNode, nodeRecords: MutableList<EntityRecordRedis>) {

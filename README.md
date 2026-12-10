@@ -73,6 +73,15 @@ docker compose exec -T --index $_ valkey valkey-cli EXISTS patient148
 }
 ```
 
+# Проверка ключей на нодах
+
+```powershell
+1..4 | ForEach-Object {
+    Write-Host "`n========== Valkey-$_ =========="
+    docker compose exec -T --index $_ valkey valkey-cli --scan
+}
+```
+
 # Проверка какие ключи не записались
 ```powershell
 $found = [System.Collections.Generic.HashSet[string]]::new()

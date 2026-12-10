@@ -18,11 +18,11 @@ class FeatureStoreService : FeatureStoreGrpc.FeatureStoreImplBase() {
     override fun put(request: Api.PutRequest, responseObserver: StreamObserver<PutResponse>) {
         val records = mapper.putRequestMapParser(request)
 
-        val unwrittenKeys = mapper.saveToRedis(records)
+        val isComplete = mapper.saveToRedis(records)
 
         val response = PutResponse.newBuilder()
             .setWrittenEntities(records.size)
-            .addAllUnwrittenKeys(unwrittenKeys)
+            .setIsComplete(isComplete)
             .setSuccess(true)
             .build()
 

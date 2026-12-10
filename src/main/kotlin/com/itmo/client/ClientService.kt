@@ -24,8 +24,12 @@ class ClientService {
         println("Values: ${response.columnsMap.values}")
         println("FirstKey: ${response.entityKeysList.firstOrNull()}")
         println("SecondKey: ${response.entityKeysList}")
-        println("unavailableKeysList: ${response.unavailableKeysList}")
 
+        println("Full answer? ${response.isComplete}")
+
+        response.columnsMap.forEach { (featureName, column) ->
+            println("$featureName: ${column.intValues.valuesList}")
+        }
     }
 
     fun put(
@@ -87,7 +91,6 @@ class ClientService {
 
         val response = stub.put(request)
 
-        println(response.writtenEntities)
 
         channel.shutdown()
     }
@@ -115,10 +118,7 @@ class ClientService {
 
         val response = stub.put(request)
         println("Preload completed. Written entities = ${response.writtenEntities}")
-
-        println("Preload completed. Unwritten keys = ${response.unwrittenKeysList}")
-        println("Preload completed. Unwritten keys = ${response.unwrittenKeysCount}")
-
+        println("Fully success query? ${response.isComplete}")
     }
 
     fun shutdown() {
